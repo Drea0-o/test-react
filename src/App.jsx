@@ -1,124 +1,357 @@
-import { useState, useEffect } from 'react';
-import { guitars } from './data'
-import { loadCartFromStorage } from './cartService'; 
-import { Routes, Route, Link } from 'react-router-dom';
-import PayPage from './payPage';
-import ProductPage from './productPage';
-import './App.css'
+import { useState, useEffect } from "react"
+import { Routes, Route, Link } from "react-router-dom"
+import axios from "axios"
+import PayPage from "./payPage"
+import ProductPage from "./productPage"
+import "./App.css"
+
+// --- НАСТРОЙКА AXIOS ДЛЯ LARAVEL SANCTUM ---
+// Укажи здесь IP, на котором запущен Laravel (или localhost:8000)
+axios.defaults.baseURL = "http://192.168.1.229:8000"
+axios.defaults.withCredentials = true // Важно для кук авторизации
+axios.defaults.headers.common["Accept"] = "application/json"
 
 function App() {
-  const [cart, setCart] = useState(function() {
-    return loadCartFromStorage();
-  });
+  const [guitars, setGuitars] = useState([])
+  const [cart, setCart] = useState([])
+  const [totalPrice, setTotalPrice] = useState(0)
+  const [user, setUser] = useState(null)
 
-  useEffect(function() {
-    const data = JSON.stringify(cart);
-    localStorage.setItem('guitar-cart', data);
-    console.log('Данные обновлены');
-  }, [cart]);
+  // Состояния для формы входа (тестовые данные из DatabaseSeeder)
+  const [email, setEmail] = useState("test@example.com")
+  const [password, setPassword] = useState("password")
 
-  function calculateTotal() {
-    let total = 0;
-    for (let i = 0; i < cart.length; i++) {
-      total = total + cart[i].price;
-    }
-    return total;
+  const [regName, setRegName] = useState("")
+  const [regEmail, setRegEmail] = useState("")
+  const [regPassword, setRegPassword] = useState("")
+  const [regPasswordConfirmation, setRegPasswordConfirmation] = useState("")
+
+  // 1. Загружаем каталог гитар при старте
+  useEffect(() => {
+    axios
+      .get("/api/guitars")
+      .then((res) => setGuitars(res.data))
+      .catch((err) => console.error("Ошибка загрузки каталога", err))
+  }, [])
+
+  // Загрузка корзины с бэкенда
+  function fetchCart() {
+    axios.get("/api/cart").then((res) => {
+      setCart(res.data.items || [])
+      setTotalPrice(res.data.total_price || 0) // Бэкенд сам всё посчитал!
+    })
   }
 
+  // 2. Проверяем, залогинен ли юзер
+  useEffect(() => {
+    axios
+      .get("/api/user")
+      .then((res) => {
+        setUser(res.data)
+        fetchCart() // Если залогинен - грузим корзину
+      })
+      .catch(() => console.log("Гость"))
+  }, [])
+
+  // Логин
+  function login(e) {
+    e.preventDefault()
+    // Sanctum требует сначала получить CSRF куку
+    axios.get("/sanctum/csrf-cookie").then(() => {
+      axios
+        .post("/login", { email, password })
+        .then(() => {
+          axios.get("/api/user").then((res) => {
+            setUser(res.data)
+            fetchCart()
+          })
+        })
+        .catch((err) => alert("Ошибка входа"))
+    })
+  }
+
+  function handleRegister(e) {
+    e.preventDefault()
+    const regData = {
+      name: regName,
+      email: regEmail,
+      password: regPassword,
+      password_confirmation: regPasswordConfirmation,
+    }
+
+    axios.get("/sanctum/csrf-cookie").then(() => {
+      axios
+        .post("/register", regData)
+        .then(() => {
+          // После успешной регистрации Laravel сразу логинит юзера
+          axios.get("/api/user").then((res) => {
+            setUser(res.data)
+            fetchCart() // Загружаем (пустую) корзину
+          })
+        })
+        .catch((err) => {
+          // Если есть ошибки валидации, покажем их
+          if (err.response && err.response.status === 422) {
+            const errors = Object.values(err.response.data.errors).join("\n")
+            alert(errors)
+          } else {
+            console.error("ОШИБКА РЕГИСТРАЦИИ:", err.response)
+            alert("Ошибка регистрации. Проверьте консоль (F12).")
+          }
+        })
+    })
+  }
+
+  // Выход
+  function logout() {
+    axios.post("/logout").then(() => {
+      setUser(null)
+      setCart([])
+      setTotalPrice(0)
+    })
+  }
+
+  // Добавление в корзину (Бэкенд)
   function addToCart(guitar) {
-    const newCart = [...cart, guitar];
-    setCart(newCart);
-  };
+    if (!user) return alert("Пожалуйста, сначала войдите в систему!")
+    axios.post("/api/cart", { guitar_id: guitar.id }).then(() => {
+      fetchCart() // Перезапрашиваем корзину, чтобы обновить количество и сумму
+    })
+  }
 
-  function removeFromCart(indexToRemove) {
-  const newCart = cart.filter(function(_, index) {
-    return index !== indexToRemove;
-  });
-  setCart(newCart);
-}
+  // Удаление из корзины (Бэкенд)
+  function removeFromCart(cartItemId) {
+    axios.delete("/api/cart/" + cartItemId).then(() => {
+      fetchCart()
+    })
+  }
 
-let cartContent;
-
-if (cart.length === 0) {
-  cartContent = <p style={{ color: '#999' }}>Пусто...</p>;
-} else {
-  cartContent = (
-    <>
-      {cart.map(function(item, index) {
-        return (
-          <div key={index} className="cart-item">
-            <span>{item.name}</span>
-            <button className="remove-btn" onClick={function() { removeFromCart(index); }}>×</button>
+  let cartContent
+  if (cart.length === 0) {
+    cartContent = <p style={{ color: "#999" }}>Пусто...</p>
+  } else {
+    cartContent = (
+      <>
+        {cart.map((item) => (
+          <div key={item.id} className="cart-item">
+            {/* item.guitar подтягивается благодаря with('guitar') в контроллере */}
+            <span>
+              {item.guitar.name}{" "}
+              {item.quantity > 1 ? `(x${item.quantity})` : ""}
+            </span>
+            <button
+              className="remove-btn"
+              onClick={() => removeFromCart(item.id)}
+            >
+              ×
+            </button>
           </div>
-        );
-      })}
-      
-      <div style={{ borderTop: '2px solid #333', marginTop: '20px', paddingTop: '15px' }}>
-        <h3 style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <span>Итого:</span>
-          <span>{calculateTotal().toLocaleString()} ₽</span>
-        </h3>
-        <Link 
-          to="/pay" 
-          className="buy-button" 
-          style={{ 
-            display: 'block', 
-            textAlign: 'center', 
-            textDecoration: 'none',
-            marginTop: '20px',
-            background: '#28a745'
+        ))}
+        <div
+          style={{
+            borderTop: "2px solid #333",
+            marginTop: "20px",
+            paddingTop: "15px",
           }}
         >
-          Перейти к оплате
-        </Link>
-      </div>
-    </>
-  );
-}
+          <h3 style={{ display: "flex", justifyContent: "space-between" }}>
+            <span>Итого:</span>
+            <span>{totalPrice.toLocaleString()} ₽</span>
+          </h3>
+          <Link
+            to="/pay"
+            className="buy-button"
+            style={{
+              display: "block",
+              textAlign: "center",
+              textDecoration: "none",
+              marginTop: "20px",
+              background: "#28a745",
+            }}
+          >
+            Перейти к оплате
+          </Link>
+        </div>
+      </>
+    )
+  }
 
-return (
-  <div className="shop-container">
-    {/*Левая часть: каталог*/}
-    <div style={{ flex: 1 }}>
-      <Routes>
-        <Route path="/" element={
-          <div className="catalog-grid">
-            {guitars.map(function(g) {
-              return (
-                <div key={g.id} className="guitar-card">
-                  <Link to={"/product/" + g.id}>
-                    <img src={g.image} alt={g.name} style={{ width: '100%', height: '160px', objectFit: 'contain' }} />
-                  </Link>
-                  <h3 style={{ margin: '15px 0 5px' }}>{g.name}</h3>
-                  <p>{g.price.toLocaleString()} ₽</p>
-                  <button className="buy-button" onClick={function() { addToCart(g); }}>
-                    В корзину
-                  </button>
-                </div>
-              );
-            })}
+  return (
+    <div className="shop-container">
+      <div style={{ flex: 1 }}>
+        <div
+          style={{
+            padding: "20px 40px",
+            background: "#f8f9fa",
+            borderBottom: "1px solid #dee2e6",
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              marginBottom: "20px",
+            }}
+          >
+            <h2>Магазин Гитар</h2>
+            {user && (
+              <div>
+                <span style={{ marginRight: "15px" }}>
+                  Привет, <b>{user.name}</b>!
+                </span>
+                <button
+                  onClick={logout}
+                  className="buy-button"
+                  style={{
+                    padding: "8px 15px",
+                    marginTop: 0,
+                    background: "#dc3545",
+                  }}
+                >
+                  Выйти
+                </button>
+              </div>
+            )}
           </div>
-        } />
 
-        <Route path="/product/:id" element={<ProductPage addToCart={addToCart} />} />
+          {!user && (
+            <div
+              style={{
+                display: "flex",
+                gap: "50px",
+                borderTop: "1px dashed #ccc",
+                paddingTop: "20px",
+              }}
+            >
+              {/* Форма входа */}
+              <form
+                onSubmit={login}
+                style={{
+                  display: "flex",
+                  gap: "10px",
+                  flexDirection: "column",
+                }}
+              >
+                <h4>Вход</h4>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Email"
+                  required
+                />
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Пароль"
+                  required
+                />
+                <button
+                  type="submit"
+                  className="buy-button"
+                  style={{ padding: "8px 15px", marginTop: 0 }}
+                >
+                  Войти
+                </button>
+              </form>
 
-        <Route path="/pay" element={
-          <PayPage
-            cart={cart} 
-            clearCart={function() { setCart([]); }} 
+              {/* Форма регистрации */}
+              <form
+                onSubmit={handleRegister}
+                style={{
+                  display: "flex",
+                  gap: "10px",
+                  flexDirection: "column",
+                }}
+              >
+                <h4>Регистрация</h4>
+                <input
+                  value={regName}
+                  onChange={(e) => setRegName(e.target.value)}
+                  placeholder="Имя"
+                  required
+                />
+                <input
+                  type="email"
+                  value={regEmail}
+                  onChange={(e) => setRegEmail(e.target.value)}
+                  placeholder="Email"
+                  required
+                />
+                <input
+                  type="password"
+                  value={regPassword}
+                  onChange={(e) => setRegPassword(e.target.value)}
+                  placeholder="Пароль"
+                  required
+                />
+                <input
+                  type="password"
+                  value={regPasswordConfirmation}
+                  onChange={(e) => setRegPasswordConfirmation(e.target.value)}
+                  placeholder="Повторите пароль"
+                  required
+                />
+                <button
+                  type="submit"
+                  className="buy-button"
+                  style={{ padding: "8px 15px", marginTop: 0 }}
+                >
+                  Зарегистрироваться
+                </button>
+              </form>
+            </div>
+          )}
+        </div>
+
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <div className="catalog-grid">
+                {guitars.map((g) => (
+                  <div key={g.id} className="guitar-card">
+                    <Link to={"/product/" + g.id}>
+                      <img
+                        src={`http://192.168.1.229:8000${g.image}`}
+                        alt={g.name}
+                        style={{
+                          width: "100%",
+                          height: "160px",
+                          objectFit: "contain",
+                        }}
+                      />
+                    </Link>
+                    <h3 style={{ margin: "15px 0 5px" }}>{g.name}</h3>
+                    <p>{g.price.toLocaleString()} ₽</p>
+                    <button className="buy-button" onClick={() => addToCart(g)}>
+                      В корзину
+                    </button>
+                  </div>
+                ))}
+              </div>
+            }
           />
-        } />
-      </Routes>
-    </div>
+          <Route
+            path="/product/:id"
+            element={<ProductPage guitars={guitars} addToCart={addToCart} />}
+          />
+          <Route
+            path="/pay"
+            element={<PayPage cart={cart} refreshCart={fetchCart} />}
+          />
+        </Routes>
+      </div>
 
-    {/*Правая часть: корзина*/}
-    <div className="cart-sidebar">
-      <h2 style={{ marginTop: 0 }}>Корзина</h2>
-      <p>Товаров: {cart.length}</p>
-      {cartContent}
+      <div className="cart-sidebar">
+        <h2 style={{ marginTop: 0 }}>Корзина</h2>
+        <p>Товаров: {cart.length}</p>
+        {cartContent}
+      </div>
     </div>
-  </div>
-);
+  )
 }
 
-export default App;
+export default App
