@@ -17,10 +17,7 @@ function ProductPage({ guitars, addToCart }) {
       <div className="product-content">
         <div className="product-image-container">
           {/* Путь к картинке на бэкенде */}
-          <img
-            src={`http://192.168.1.229:8000${guitar.image}`}
-            alt={guitar.name}
-          />
+          <img src={`http://localhost:8000${guitar.image}`} alt={guitar.name} />
         </div>
 
         <div className="product-info">

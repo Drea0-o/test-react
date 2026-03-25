@@ -1,16 +1,16 @@
 .shop-container {
   display: flex;
-  width: 100vw; 
+  width: 100vw;
   min-height: 100vh;
   gap: 0;
   padding: 0;
   margin: 0;
-  font-family: 'Inter', sans-serif;
-  justify-content: space-between; 
+  font-family: "Inter", sans-serif;
+  justify-content: space-between;
 }
 
 .catalog-grid {
-  flex: 1; 
+  flex: 1;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
   gap: 25px;
@@ -18,13 +18,13 @@
 }
 
 .cart-sidebar {
-  width: 350px; 
+  width: 350px;
   background: #f8f9fa;
-  border-left: 1px solid #dee2e6; 
+  border-left: 1px solid #dee2e6;
   padding: 30px;
   position: sticky;
   top: 0;
-  height: 100vh; 
+  height: 100vh;
   box-sizing: border-box;
 }
 
@@ -32,8 +32,10 @@
   background: white;
   border-radius: 12px;
   padding: 20px;
-  box-shadow: 0 4px 15px rgba(0,0,0,0.05);
-  transition: transform 0.2s, box-shadow 0.2s;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s;
   border: 1px solid #eee;
   display: flex;
   flex-direction: column;
@@ -42,7 +44,7 @@
 
 .guitar-card:hover {
   transform: translateY(-5px);
-  box-shadow: 0 8px 25px rgba(0,0,0,0.1);
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
 }
 
 .cart-item {
@@ -72,6 +74,16 @@
   cursor: pointer;
   font-weight: 600;
   margin-top: 10px;
+}
+
+.home-button {
+  display: inline-block;
+  text-decoration: none;
+  color: black;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: 600;
 }
 
 .buy-button:hover {
@@ -150,7 +162,8 @@
   gap: 10px;
 }
 
-.form-group input, .form-group select {
+.form-group input,
+.form-group select {
   padding: 12px;
   border: 1px solid #ccc;
   border-radius: 6px;
@@ -164,26 +177,25 @@
 }
 
 @media (max-width: 900px) {
-  
   .shop-container {
     flex-direction: column;
   }
 
   .cart-sidebar {
-    width: 100%; 
-    height: auto; 
+    width: 100%;
+    height: auto;
     position: static;
-    border-left: none; 
+    border-left: none;
     border-top: 1px solid #dee2e6;
   }
-  
+
   .product-content {
     flex-direction: column;
     gap: 20px;
   }
-  
+
   .product-image-container {
-    flex: 1 1 auto; 
+    flex: 1 1 auto;
     max-width: 100%;
   }
 }

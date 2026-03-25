@@ -7,8 +7,9 @@ import "./App.css"
 
 // --- НАСТРОЙКА AXIOS ДЛЯ LARAVEL SANCTUM ---
 // Укажи здесь IP, на котором запущен Laravel (или localhost:8000)
-axios.defaults.baseURL = "http://192.168.1.229:8000"
+axios.defaults.baseURL = "http://localhost:8000"
 axios.defaults.withCredentials = true // Важно для кук авторизации
+axios.defaults.withXSRFToken = true
 axios.defaults.headers.common["Accept"] = "application/json"
 
 function App() {
@@ -111,6 +112,28 @@ function App() {
     })
   }
 
+  function deleteGuitar(id) {
+    if (
+      !window.confirm("Вы уверены, что хотите удалить эту гитару из каталога?")
+    )
+      return
+
+    axios
+      .delete("/api/guitars/" + id)
+      .then(() => {
+        // Убираем удаленную гитару из списка на экране
+        setGuitars(guitars.filter((g) => g.id !== id))
+      })
+      .catch((err) => {
+        // Если кто-то попытается "хакнуть" и отправить запрос без прав
+        if (err.response && err.response.status === 403) {
+          alert("Ошибка: У вас нет прав администратора!")
+        } else {
+          alert("Ошибка удаления")
+        }
+      })
+  }
+
   // Добавление в корзину (Бэкенд)
   function addToCart(guitar) {
     if (!user) return alert("Пожалуйста, сначала войдите в систему!")
@@ -194,7 +217,9 @@ function App() {
               marginBottom: "20px",
             }}
           >
-            <h2>Магазин Гитар</h2>
+            <Link to="/" className="home-button">
+              <h2>Магазин гитар</h2>
+            </Link>
             {user && (
               <div>
                 <span style={{ marginRight: "15px" }}>
@@ -315,7 +340,7 @@ function App() {
                   <div key={g.id} className="guitar-card">
                     <Link to={"/product/" + g.id}>
                       <img
-                        src={`http://192.168.1.229:8000${g.image}`}
+                        src={`http://localhost:8000${g.image}`}
                         alt={g.name}
                         style={{
                           width: "100%",
@@ -326,9 +351,32 @@ function App() {
                     </Link>
                     <h3 style={{ margin: "15px 0 5px" }}>{g.name}</h3>
                     <p>{g.price.toLocaleString()} ₽</p>
-                    <button className="buy-button" onClick={() => addToCart(g)}>
-                      В корзину
-                    </button>
+
+                    <div style={{ display: "flex", gap: "10px" }}>
+                      <button
+                        className="buy-button"
+                        style={{ flex: 1 }}
+                        onClick={() => addToCart(g)}
+                      >
+                        В корзину
+                      </button>
+
+                      {/* ПОКАЗЫВАЕМ ЭТУ КНОПКУ ТОЛЬКО ЕСЛИ ЮЗЕР — АДМИН */}
+                      {user && user.role && user.role.name === "admin" && (
+                        <button
+                          className="buy-button"
+                          style={{
+                            background: "#DE5C69",
+                            padding: "12px",
+                            flex: "0 0 50px",
+                          }}
+                          onClick={() => deleteGuitar(g.id)}
+                          title="Удалить гитару"
+                        >
+                          🗑️
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
