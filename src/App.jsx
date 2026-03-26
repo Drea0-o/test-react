@@ -1,18 +1,22 @@
 import { useState, useEffect } from "react"
-import { Routes, Route, Link } from "react-router-dom"
+import { Routes, Route, Link, useNavigate } from "react-router-dom"
 import axios from "axios"
 import PayPage from "./payPage"
 import ProductPage from "./productPage"
+import ProfilePage from "./ProfilePage"
+import AdminPage from "./AdminPage"
+import ErrorPage from "./ErrorPage"
 import "./App.css"
+import AddGuitarPage from "./AddGuitarPage"
 
-// --- НАСТРОЙКА AXIOS ДЛЯ LARAVEL SANCTUM ---
-// Укажи здесь IP, на котором запущен Laravel (или localhost:8000)
 axios.defaults.baseURL = "http://localhost:8000"
-axios.defaults.withCredentials = true // Важно для кук авторизации
+axios.defaults.withCredentials = true
 axios.defaults.withXSRFToken = true
 axios.defaults.headers.common["Accept"] = "application/json"
 
 function App() {
+  const navigate = useNavigate()
+
   const [guitars, setGuitars] = useState([])
   const [cart, setCart] = useState([])
   const [totalPrice, setTotalPrice] = useState(0)
@@ -53,6 +57,10 @@ function App() {
       })
       .catch(() => console.log("Гость"))
   }, [])
+
+  function updateUser(newUserData) {
+    setUser(newUserData)
+  }
 
   // Логин
   function login(e) {
@@ -125,7 +133,6 @@ function App() {
         setGuitars(guitars.filter((g) => g.id !== id))
       })
       .catch((err) => {
-        // Если кто-то попытается "хакнуть" и отправить запрос без прав
         if (err.response && err.response.status === 403) {
           alert("Ошибка: У вас нет прав администратора!")
         } else {
@@ -148,6 +155,32 @@ function App() {
       fetchCart()
     })
   }
+
+  useEffect(() => {
+    // Настройка перехватчика ответов Axios
+    const interceptor = axios.interceptors.response.use(
+      (response) => response, // Если всё ок, просто возвращаем ответ
+      (error) => {
+        if (error.response) {
+          const status = error.response.status
+
+          // Если это 403 (Нет прав) или 404 (Не найдено)
+          if (status === 403 || status === 404) {
+            navigate("/error", {
+              state: {
+                code: status,
+                message:
+                  status === 403 ? "Доступ запрещен!" : "Ресурс не найден",
+              },
+            })
+          }
+        }
+        return Promise.reject(error)
+      },
+    )
+
+    return () => axios.interceptors.response.eject(interceptor) // Чистим при удалении компонента
+  }, [navigate])
 
   let cartContent
   if (cart.length === 0) {
@@ -222,20 +255,37 @@ function App() {
             </Link>
             {user && (
               <div>
-                <span style={{ marginRight: "15px" }}>
+                {user &&
+                  (user.role.name === "admin" ||
+                    user.role.name === "editor") && (
+                    <Link
+                      to="/add-product"
+                      style={{ marginRight: "15px", color: "blue" }}
+                    >
+                      + Добавить товар
+                    </Link>
+                  )}
+                {user.role && user.role.name === "admin" && (
+                  <Link to="/admin" style={{ marginRight: "15px" }}>
+                    Админка
+                  </Link>
+                )}
+                <Link to="/profile" style={{ marginRight: "15px" }}>
                   Привет, <b>{user.name}</b>!
-                </span>
-                <button
-                  onClick={logout}
-                  className="buy-button"
-                  style={{
-                    padding: "8px 15px",
-                    marginTop: 0,
-                    background: "#dc3545",
-                  }}
-                >
-                  Выйти
-                </button>
+                </Link>
+                <Link to="/">
+                  <button
+                    onClick={logout}
+                    className="buy-button"
+                    style={{
+                      padding: "8px 15px",
+                      marginTop: 0,
+                      background: "#dc3545",
+                    }}
+                  >
+                    Выйти
+                  </button>
+                </Link>
               </div>
             )}
           </div>
@@ -362,20 +412,23 @@ function App() {
                       </button>
 
                       {/* ПОКАЗЫВАЕМ ЭТУ КНОПКУ ТОЛЬКО ЕСЛИ ЮЗЕР — АДМИН */}
-                      {user && user.role && user.role.name === "admin" && (
-                        <button
-                          className="buy-button"
-                          style={{
-                            background: "#DE5C69",
-                            padding: "12px",
-                            flex: "0 0 50px",
-                          }}
-                          onClick={() => deleteGuitar(g.id)}
-                          title="Удалить гитару"
-                        >
-                          🗑️
-                        </button>
-                      )}
+                      {user &&
+                        user.role &&
+                        (user.role.name === "admin" ||
+                          user.role.name === "editor") && (
+                          <button
+                            className="buy-button"
+                            style={{
+                              background: "#DE5C69",
+                              padding: "12px",
+                              flex: "0 0 50px",
+                            }}
+                            onClick={() => deleteGuitar(g.id)}
+                            title="Удалить гитару"
+                          >
+                            🗑️
+                          </button>
+                        )}
                     </div>
                   </div>
                 ))}
@@ -390,6 +443,14 @@ function App() {
             path="/pay"
             element={<PayPage cart={cart} refreshCart={fetchCart} />}
           />
+          <Route
+            path="/profile"
+            element={<ProfilePage user={user} onUserUpdate={updateUser} />}
+          />
+          <Route path="/admin" element={<AdminPage user={user} />} />
+          <Route path="/add-product" element={<AddGuitarPage user={user} />} />
+          <Route path="/error" element={<ErrorPage />} />
+          <Route path="*" element={<ErrorPage />} />
         </Routes>
       </div>
 
